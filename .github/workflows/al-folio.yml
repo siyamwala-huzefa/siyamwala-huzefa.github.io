@@ -1,0 +1,70 @@
+name: al-folio site
+
+on:
+  pull_request:
+    branches: [master]
+    paths: ['_website/**', '.github/workflows/al-folio.yml']
+  push:
+    branches: [master]
+    paths: ['_website/**', '.github/workflows/al-folio.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: _website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          working-directory: _website
+          bundler-cache: true
+      - name: Build site
+        env:
+          JEKYLL_ENV: production
+        run: bundle exec jekyll build --trace
+      - name: Verify the homepage, blog, projects, publications, and profile assets
+        run: |
+          test -s _site/index.html
+          test -s _site/blog/index.html
+          test -s _site/projects/nvme-database-performance/index.html
+          test -s _site/publications/index.html
+          test -s _site/assets/img/huzefa.jpg
+          test -s '_site/pdf/Huzefa Siyamwala Resume-l.pdf'
+          grep -q '10.1145/2757667.2757684' _site/publications/index.html
+          grep -q '10.1109/SOSE.2014.75' _site/publications/index.html
+          grep -q 'When is queue depth' _site/blog/index.html
+      - name: Save review preview
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: huzefa-blog-preview
+          path: _website/_site/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        with:
+          path: _website/_site
+
+  deploy:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    concurrency:
+      group: pages-production
+      cancel-in-progress: false
+    steps:
+      - name: Publish to GitHub Pages
+        id: publish
+        uses: actions/deploy-pages@v4
